@@ -1,0 +1,123 @@
+﻿
+<!-- Share Form Modal -->
+<div class="modal fade" id="shareModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="shareModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="shareModalLabel">Share Form - @CurrentForm?.Name</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" @onclick="CloseShareModal">x</button>
+            </div>
+            <div class="modal-body">
+                @if (ShareUrl == null)
+                {
+                    <div class="text-center">
+                        <p>Generate a shareable link for this form</p>
+                        <div class="mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" @bind="AllowMultipleResponses" id="allowMultiple" />
+                                <label class="form-check-label" for="allowMultiple">
+                                    Allow multiple responses
+                                </label>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Link Expiry (optional)</label>
+                            <input type="datetime-local" class="form-control" @bind="ShareExpiry" />
+                        </div>
+                        <button class="btn btn-primary" @onclick="GenerateShareLink">
+                            <i class="fas fa-link"></i> Generate Share Link
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="share-link-container">
+                        <label class="form-label">Share Link</label>
+                        <div class="input-group mb-3">
+                            <input type="text" class="form-control share-link-input" value="@ShareUrl" readonly id="shareLinkInput" />
+                            <button class="btn btn-outline-secondary" type="button" @onclick="CopyShareLink">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                        <div class="form-text">
+                            Share this link with others to allow them to fill out your form.
+                            @if (ShareExpiry.HasValue)
+                            {
+                                <br />
+                                <small class="text-muted">This link will expire on: @ShareExpiry.Value.ToString("MMM dd, yyyy HH:mm")</small>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                @if (ShareUrl != null)
+                {
+                    <button class="btn btn-danger" @onclick="RevokeShareLink">
+                        <i class="fas fa-ban"></i> Revoke Link
+                    </button>
+                }
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" @onclick="CloseShareModal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public FormTemplate CurrentForm { get; set; }
+    [Parameter]
+    public string ShareUrl { get; set; }
+    [Parameter]
+    public bool AllowMultipleResponses { get; set; } = true;
+    [Parameter]
+    public DateTime? ShareExpiry { get; set; }
+    [Parameter]
+    public EventCallback OnGenerateShareLink { get; set; }
+    [Parameter]
+    public EventCallback OnRevokeShareLink { get; set; }
+    [Parameter]
+    public EventCallback OnCloseModal { get; set; }
+    [Inject]
+    public IJSRuntime JSRuntime { get; set; }
+    [Inject]
+    public NavigationManager Navigation { get; set; }
+
+    private async Task GenerateShareLink()
+    {
+        await OnGenerateShareLink.InvokeAsync();
+    }
+
+    private async Task RevokeShareLink()
+    {
+        await OnRevokeShareLink.InvokeAsync();
+    }
+
+    private async Task CopyShareLink()
+    {
+        if (!string.IsNullOrEmpty(ShareUrl))
+        {
+            try
+            {
+                var success = await JSRuntime.InvokeAsync<bool>("copyToClipboard", ShareUrl);
+                if (success)
+                {
+                    await JSRuntime.InvokeVoidAsync("alert", "Link copied to clipboard!");
+                }
+                else
+                {
+                    await JSRuntime.InvokeVoidAsync("alert", "Failed to copy link to clipboard");
+                }
+            }
+            catch (Exception ex)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Error copying link: " + ex.Message);
+            }
+        }
+    }
+
+    private async Task CloseShareModal()
+    {
+        await OnCloseModal.InvokeAsync();
+    }
+}

@@ -1,0 +1,234 @@
+﻿@page "/templates"
+@inherits TemplateManagementBase
+
+<div class="template-management">
+    <!-- Header Section -->
+    <div class="header-section">
+        <h1>Form Templates</h1>
+        <p>Create, manage, and reuse form templates for quick form creation</p>
+        <div class="header-actions">
+            <button class="btn btn-primary" @onclick="ShowCreateTemplateModal">
+                <i class="fas fa-plus"></i> Create New Template
+            </button>
+            <button class="btn btn-success" @onclick="CreateSampleTemplates">
+                <i class="fas fa-magic"></i> Create Sample Templates
+            </button>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p>Loading templates...</p>
+        </div>
+    }
+
+    <!-- Templates Grid -->
+    @if (!isLoading && templates.Any())
+    {
+        <div class="templates-grid">
+            @foreach (var template in templates)
+            {
+                <div class="template-card">
+                    <div class="template-header">
+                        <h3>@template.Name</h3>
+                        <div class="template-actions">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => ViewTemplate(template)" title="View">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => LoadTemplate(template)" title="Use Template">
+                                <i class="fas fa-play"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => EditTemplate(template)" title="Edit Template">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-success" @onclick="() => CloneTemplate(template)" title="Clone Template">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirmation(template)" title="Delete Template">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="template-body">
+                        <p class="template-description">@(string.IsNullOrEmpty(template.Description) ? "No description" : template.Description)</p>
+                        <div class="template-meta">
+                            <span class="meta-item">
+                                <i class="fas fa-tags"></i>
+                                Category: @(template.Category ?? "General")
+                            </span>
+                            <span class="meta-item">
+                                <i class="fas fa-calendar"></i>
+                                Created: @template.CreatedDate?.ToString("MMM dd, yyyy")
+                            </span>
+                            @if (template.ModifiedDate.HasValue)
+                            {
+                                <span class="meta-item">
+                                    <i class="fas fa-sync"></i>
+                                    Modified: @template.ModifiedDate?.ToString("MMM dd , yyyy")
+                                </span>
+                            }
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(template.TemplateData))
+                        {
+                            <div class="template-preview">
+                                <h5>Preview Fields:</h5>
+                                @{
+                                    var previewFields = ExtractPreviewFields(template.TemplateData);
+                                }
+                                @if (previewFields.Any())
+                                {
+                                    <div class="preview-fields">
+                                        @foreach (var field in previewFields.Take(3))
+                                        {
+                                            <span class="field-badge">@field</span>
+                                        }
+                                        @if (previewFields.Count > 3)
+                                        {
+                                            <span class="field-badge">+@(previewFields.Count - 3) more</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else if (!isLoading)
+    {
+        <div class="empty-state">
+            <i class="fas fa-file-alt fa-3x text-muted"></i>
+            <h3>No Templates Found</h3>
+            <p>Create your first template to get started with reusable forms.</p>
+            <button class="btn btn-primary" @onclick="ShowCreateTemplateModal">
+                Create Your First Template
+            </button>
+        </div>
+    }
+
+    <!-- Create/Edit Template Modal -->
+    @if (showTemplateModal)
+    {
+        <div class="modal-backdrop show" style="display: block;"></div>
+        <div class="modal show" style="display: block;" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">@(editingTemplate?.Id > 0 ? "Edit Template" : "Create New Template")</h5>
+                        <button type="button" class="btn-close" @onclick="CloseTemplateModal">x</button>
+                    </div>
+                    <div class="modal-body">
+                        <form>
+                            <div class="mb-3">
+                                <label for="templateName" class="form-label">Template Name *</label>
+                                <input type="text" class="form-control" id="templateName"
+                                       @bind="editingTemplate.Name"
+                                       placeholder="Enter template name" />
+                                @if (string.IsNullOrEmpty(editingTemplate.Name))
+                                {
+                                    <div class="text-danger small">Template name is required</div>
+                                }
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="templateDescription" class="form-label">Description</label>
+                                <textarea class="form-control" id="templateDescription"
+                                          @bind="editingTemplate.Description"
+                                          rows="3"
+                                          placeholder="Describe the purpose of this template"></textarea>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="templateCategory" class="form-label">Category</label>
+                                <select class="form-select" id="templateCategory" @bind="editingTemplate.Category">
+                                    <option value="">General</option>
+                                    <option value="Registration">Registration</option>
+                                    <option value="Survey">Survey</option>
+                                    <option value="Contact">Contact</option>
+                                    <option value="Feedback">Feedback</option>
+                                    <option value="Application">Application</option>
+                                    <option value="Assessment">Assessment</option>
+                                    <option value="Custom">Custom</option>
+                                </select>
+                            </div>
+
+                            @if (editingTemplate?.Id > 0 && !string.IsNullOrEmpty(editingTemplate.TemplateData))
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label">Current Form Structure</label>
+                                    <div class="current-structure">
+                                        @{
+                                            var fields = ExtractPreviewFields(editingTemplate.TemplateData);
+                                        }
+                                        @if (fields.Any())
+                                        {
+                                            <div class="preview-fields">
+                                                @foreach (var field in fields)
+                                                {
+                                                    <span class="field-badge">@field</span>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <p class="text-muted">No form structure defined</p>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseTemplateModal">Cancel</button>
+                        <button type="button" class="btn btn-primary"
+                                @onclick="SaveTemplate"
+                                disabled="@(string.IsNullOrEmpty(editingTemplate.Name))">
+                            @(editingTemplate?.Id > 0 ? "Update Template" : "Create Template")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    
+    <!-- Delete Confirmation Modal -->
+    @if (showDeleteModal && templateToDelete != null)
+    {
+        <div class="modal-backdrop show" style="display: block;"></div>
+        <div class="modal show" style="display: block;" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title text-danger">Confirm Deletion</h5>
+                        <button type="button" class="btn-close" @onclick="CloseDeleteModal">x</button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Are you sure you want to delete the template <strong>@templateToDelete.Name</strong>?</p>
+                        <p class="text-muted">This action cannot be undone.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button mx-2" class="btn btn-secondary" @onclick="CloseDeleteModal">Cancel</button>
+                        <button type="button" class="btn btn-danger" @onclick="DeleteTemplate">Delete Template</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Success/Error Messages -->
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+            @message
+            <button type="button" class="btn-close" @onclick="ClearMessage"></button>
+        </div>
+    }
+</div>

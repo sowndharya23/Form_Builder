@@ -1,0 +1,162 @@
+﻿@page "/allforms"
+@inherits SavedFormBase
+
+
+<div class="container mt-5">
+    <div class="page-header">
+        <div class="page-title">
+            <h2>All Forms</h2>
+        </div>
+        <button class="btn btn-primary btn-lg create-form-btn" @onclick="CreateNewForm">
+            <i class="fas fa-plus"></i>
+            Create New Form
+        </button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p>Loading forms...</p>
+        </div>
+    }
+    else
+    {
+        <div class="forms-list-container" >
+            <div class="forms-list">
+                 @foreach (var form in dashboardBase.AvailableForms)
+                 {
+                    <div class="form-list-item">
+                        <div class="form-info">
+                            <div class="form-icon">
+                                <i class="fas fa-file-alt"></i>
+                            </div>
+                            <div class="form-details">
+                                <h4>@form.Name</h4>
+                                <p>@(form.Description ?? "No description provided")</p>
+                                <div class="form-meta">
+                                    <span>
+                                        <i class="fas fa-calendar"></i>
+                                        @(form.UpdatedDate?.ToString("MMM dd, yyyy") ?? "Not updated")
+                                    </span>
+                                    <span>
+                                        <i class="fas fa-chart-bar"></i>
+                                        @(form.SubmissionCount) responses
+                                    </span>
+                                    @if (form.IsPublic)
+                                    {
+                                        <span class="text-success">
+                                            <i class="fas fa-share-alt"></i>
+                                            Shared
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button class="btn btn-sm btn-outline" @onclick="() => EditForm(form)" title="Edit">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline" @onclick="() => ViewForm(form)" title="Preview">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline" @onclick="() => ViewResponses(form)" title="View Responses">
+                                <i class="fas fa-chart-bar"></i>
+                            </button>
+                            <div class="dropdown position-relative">
+                                <button class="btn btn-sm btn-outline"
+                                        title="More options"
+                                        @onclick="() => ToggleDropdown(form.Id)">
+                                    <i class="fas fa-ellipsis-v"></i>
+                                </button>
+                                @if (dashboardBase.OpenDropdownId == form.Id)
+                                {
+                                    <div class="dropdown-menu show">
+                                        <a href="javascript:void(0)" @onclick="() => ShareForm(form)">
+                                            <i class="fas fa-share"></i> Share Form
+                                        </a>
+                                        <a href="javascript:void(0)" @onclick="() => ViewResponses(form)">
+                                            <i class="fas fa-chart-bar"></i> View Responses
+                                        </a>
+                                        <a href="javascript:void(0)" @onclick="() => DuplicateForm(form)">
+                                            <i class="fas fa-copy"></i> Duplicate
+                                        </a>
+                                        <a href="javascript:void(0)" @onclick="() => ShowVersionHistory(form)">
+                                            <i class="fas fa-history"></i> Version History
+                                        </a>
+                                        <div class="dropdown-divider"></div>
+                                        <a href="javascript:void(0)" @onclick="() => OpenDeleteModal(form.Id)" class="danger">
+                                            <i class="fas fa-trash"></i> Delete
+                                        </a>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                 }
+                
+
+                @if (!dashboardBase.AvailableForms.Any())
+                {
+                    <div class="empty-state">
+                        <i class="fas fa-file-alt"></i>
+                        <h4>No forms created yet</h4>
+                        <p>Get started by creating your first form</p>
+                        <button class="btn btn-primary" @onclick="CreateNewForm">
+                            Create First Form
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+  </div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="savealert" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="staticBackdropLabel">Delete Form</h5>
+                <button type="button" class="btn-close " data-bs-dismiss="modal" aria-label="Close" @onclick="CloseAlert">x</button>
+            </div>
+            <div class="modal-body">
+                <p id="alertmsg">Are you sure you want to delete this form? This action cannot be undone.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger" @onclick="DeleteForm">Delete</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" @onclick="CloseAlert">Cancel</button>
+            </div>
+        </div>
+    </div>  
+</div>
+<ShareModel CurrentForm="@_currentShareForm"
+            ShareUrl="@_shareUrl"
+            AllowMultipleResponses="@AllowMultipleResponses"
+            ShareExpiry="@ShareExpiry"
+            OnGenerateShareLink="@GenerateShareLink"
+            OnRevokeShareLink="@RevokeShareLink"
+            OnCloseModal="@CloseShareModal" />
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JSRuntime.InvokeVoidAsync("initializeDropdowns");
+        } 
+    }
+
+    private async Task OnDropdownBlur(FocusEventArgs e)
+    {
+        // Small delay to allow click events to register
+        await Task.Delay(200);
+        if (dashboardBase.OpenDropdownId.HasValue)
+        {
+            dashboardBase.OpenDropdownId = null;
+            StateHasChanged();
+        }
+    }
+}

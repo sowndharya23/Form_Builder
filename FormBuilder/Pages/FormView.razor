@@ -1,0 +1,311 @@
+﻿@page "/formviewer/{Id:int}"
+@page "/template/{TemplateId:int}"
+@using FormBuilder.Base
+@using FormBuilder.Model
+@using FormBuilder.Renderers
+@using Microsoft.JSInterop
+@using Newtonsoft.Json
+@inherits FormDesignerBase
+@inject NavigationManager Navigation
+@inject HttpClient _httpClient
+@inject IJSRuntime JSRuntime
+
+<link href="https://cdnjs.cloudflare.com/ajax/libs/open-iconic/1.1.1/font/css/open-iconic-bootstrap.min.css" rel="stylesheet" />
+<link href="css/FormDesigner.css" rel="stylesheet" />
+<style>
+   
+
+
+    .main-container {
+        max-width: 900px;
+        margin: 2rem auto;
+        padding: 2rem;
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: var(--shadow-light);
+    }
+
+    /* Header Section */
+    .form-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1.5rem;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 1rem;
+    }
+
+    .form-header h1 {
+        font-size: 1.8rem;
+        font-weight: 600;
+        margin: 0;
+        color: var(--primary-color);
+    }
+
+    .button-group {
+        display: flex;
+        gap: 0.75rem;
+    }
+
+    .action-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0.6rem 1.2rem;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.2s ease;
+        text-decoration: none;
+    }
+
+    .action-button.primary {
+        background: var(--primary-color);
+        color: #fff;
+        border: none;
+    }
+
+    .action-button.primary:hover {
+        background: #2563EB;
+    }
+
+    .action-button.secondary {
+        background: transparent;
+        color: var(--primary-color);
+        border: 1px solid var(--primary-color);
+    }
+
+    .action-button.secondary:hover {
+        background: var(--primary-color);
+        color: #fff;
+    }
+
+    /* Form Panel */
+    .form-panel {
+        margin-top: 1rem;
+        border: 1px solid var(--border-color);
+        padding: 1.5rem;
+        border-radius: 10px;
+    }
+
+    /* Individual Control Styling */
+    .form-control-container {
+        padding: 0.8rem;
+        border-radius: 8px;
+        background: #fff;
+    }
+
+    /* Status Message */
+    .status-message {
+        margin-top: 1rem;
+        padding: 1rem;
+        background-color: #ECFDF5;
+        color: #047857;
+        border-radius: 6px;
+        font-size: 14px;
+    }
+
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(255, 255, 255, 0.8);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        z-index: 1000;
+    }
+
+    .loading-spinner {
+        border: 4px solid #f3f3f3;
+        border-top: 4px solid #3B82F6;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+    }
+
+    .form-scroll-container {
+        max-height: 70vh;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding-right: 10px;
+        margin-bottom: 20px;
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+        /* Force all child elements to stay within container */
+        .form-scroll-container * {
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+</style>
+
+<div class="main-container">
+    @if (_isLoading)
+    {
+        <div class="loading-overlay">
+            <div class="loading-spinner"></div>
+            <p>Loading form...</p>
+        </div>
+    }
+    else if (_formTemplate == null)
+    {
+        <p>Form not found.</p>
+    }
+    else
+    {
+        <div class="form-header">
+            <h1>@_formTemplate.Name</h1>
+            <div class="button-group">
+                <button class="action-button secondary" @onclick="NavigateBack">
+                    <span class="oi oi-chevron-left"></span> Back
+                </button>
+            </div>
+        </div>
+        <div class="form-scroll-container">
+         <div class="form-panel">
+            @if (_formTemplate.Controls.Any())
+            {
+                @foreach (var control in _formTemplate.Controls.OrderBy(c => c.Order))
+                {
+                      var rendering = new RenderingBase();
+                       var fieldSizeClass = rendering.GetFieldSizeClass(control.FieldSize);
+                  
+                 <div class="form-control-container @fieldSizeClass">
+                      @GetControlMarkup(control)
+                 </div>
+                }
+            }
+            else
+            {
+                <p>This form has no controls.</p>
+            }
+         </div>
+       </div>
+    }
+
+    @if (!string.IsNullOrEmpty(_statusMessage))
+    {
+        <div class="status-message">@_statusMessage</div>
+    }
+
+</div>
+
+@code {
+    private bool _isLoading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+
+        if (FormId != 0)
+        {
+
+            _isLoading = true;
+            _formTemplate = await Helper.GetFormById(Id);
+
+            if (_formTemplate != null && !string.IsNullOrEmpty(_formTemplate.FormData))
+            {
+                try
+                {
+                    var settings = new JsonSerializerSettings
+                        {
+                            TypeNameHandling = TypeNameHandling.Auto,
+                            NullValueHandling = NullValueHandling.Ignore
+                        };
+                    string jsonString = _formTemplate.FormData;
+                    if (string.IsNullOrEmpty(jsonString))
+                    {
+                        return;
+                    }
+
+                    var deserializedTemplate = JsonConvert.DeserializeObject<List<FormControlBase>>(_formTemplate.FormData, settings);
+                    if (deserializedTemplate != null)
+                    {
+                        // Create proper control instances with all properties
+                        var fixedControls = new List<FormControlBase>();
+                        foreach (var ctrl in deserializedTemplate.OrderBy(c => c.Order))
+                        {
+                            var recreated = CreateControlInstance(ctrl.Type, ctrl.Label);
+                            if (recreated != null)
+                            {
+                                CopyControlProperties(ctrl, recreated);
+                                fixedControls.Add(recreated);
+                            }
+                            else
+                            {
+                                var fallbackControl = new TextControl
+                                    {
+                                        Label = ctrl.Label
+                                    };
+                                CopyControlProperties(ctrl, fallbackControl);
+                                fixedControls.Add(fallbackControl);
+                            }
+                        }
+                        _formTemplate.Controls = fixedControls;
+                    }
+                    else
+                    {
+                        _formTemplate.Controls = new List<FormControlBase>();
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    Console.WriteLine($"JSON Deserialization Error: {ex.Message}");
+                }
+
+                finally
+                {
+                    _isLoading = false;
+                }
+            }
+
+        }
+            else if (TemplateId != 0)
+            {
+                var templateModel = await Helper.GetTemplateJson(TemplateId);
+                if (templateModel != null && !string.IsNullOrWhiteSpace(templateModel.TemplateData))
+                {
+                    try
+                    {
+                        var settings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.Auto };
+                        var controls = JsonConvert.DeserializeObject<List<FormControlBase>>(templateModel.TemplateData, settings);
+                        _formTemplate.Name = templateModel.Name;
+                        // Set both FormControls and _formTemplate.Controls
+                        FormControls = controls ?? new List<FormControlBase>();
+                        _formTemplate.Controls = FormControls;
+                        StateHasChanged(); // Refresh UI after loading
+                    }
+                    catch (JsonException ex)
+                    {
+                        Console.WriteLine($"Error deserializing template data: {ex.Message}");
+                        FormControls = new List<FormControlBase>();
+                    }
+
+                    finally
+                    {
+                       _isLoading = false;
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("Template not found or has no template data");
+                }
+                
+            }
+
+        }
+       
+    
+    
+    private void NavigateBack()
+    {
+        Navigation.NavigateTo("Dashboard");
+    }
+
+}

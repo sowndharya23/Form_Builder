@@ -1,0 +1,388 @@
+﻿@page "/formdesigner"
+@page "/formTemplate"
+@page "/Templateupdate/{TemplateId:int}"
+@page "/Formtemplate/{TemplateId:int}"
+@page "/Form/{Id:int}"
+@inherits FormDesignerBase
+
+
+
+<div class="form-designer-container">
+    <!-- Palette Panel -->
+    @if (_currentView == "Designer")
+    {
+        <div class="palette-panel">
+            <h3 class="panel-header">Form Controls</h3>
+            @foreach (var category in InputControls.Categories)
+            {
+                <div class="control-category">
+                    <h6 class="control-category-header">@category.Name</h6>
+                    @foreach (var control in category.Controls)
+                    {
+                        <div class="control-item"
+                             draggable="true"
+                             @ondragstart="@(() => HandleDragStartFromPalette(control.Type, control.Label))">
+                            <i class="oi @control.IconClass"></i>
+                            <span>@control.Label</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <div class="canvas-panel">
+        @if (_currentView == "Designer")
+        {
+            <div class="form-canvas"
+                 @ondragover:preventDefault="true"
+                 @ondragover="HandleCanvasDragOver"
+                 @ondrop="HandleCanvasDrop">
+
+                @if (_formTemplate.Controls.Any())
+                {
+                    <h3 class="panel-header">@_formTemplate?.Name</h3>
+
+                    @for (int i = 0; i <= _formTemplate.Controls.Count; i++)
+                    {
+                        var dropIndex = i;
+
+                        <!-- Drop zone before each control -->
+                        <div class="drop-target @( _hoveredDropIndex == dropIndex ? "drag-over" : "")"
+                             @ondragover:preventDefault="true"
+                             @ondragover="(e) => HandleDragOver(e, dropIndex)"
+                             @ondragleave="HandleDragLeave"
+                             @ondrop="(e) => HandleDrop(dropIndex, e)">
+                        </div>
+
+                        @if (dropIndex < _formTemplate.Controls.Count)
+                        {
+                            var control = _formTemplate.Controls[dropIndex];
+
+                            <div class="form-control-item"
+                                 @onmouseover="() => _hoveredControl = control"
+                                 @onmouseout="() => _hoveredControl = null">
+
+                                <!-- Hover actions -->
+                                @if (_hoveredControl == control)
+                                {
+                                    <div class="control-hover-actions">
+                                        <button class="control-action-btn" title="Properties"
+                                                @onclick:stopPropagation="true"
+                                                @onclick="() => SelectControl(control)">
+                                            <span class="oi oi-cog"></span>
+                                        </button>
+                                        <button class="control-action-btn" title="Delete"
+                                                @onclick:stopPropagation="true"
+                                                @onclick="() => ConfirmDelete(control)">
+                                            <span class="oi oi-trash"></span>
+                                        </button>
+                                    </div>
+                                }
+
+                                <!-- Control rendering with proper grid -->
+                                <div class="control-container">
+                                    @if (control is ColumnControl colControl)
+                                    {
+                                        <div class="column-control row mb-3">
+                                            @for (int col = 0; col < colControl.ColumnCount; col++)
+                                            {
+                                                <div class="col-@(12 / colControl.ColumnCount)"
+                                                     @ondragover:preventDefault="true"
+                                                     @ondrop="@(e => HandleDropInColumn(col, colControl, e))"
+                                                     style="min-height:80px; padding:10px; border:1px dashed #ccc;">
+
+                                                    @for (int innerIdx = 0; innerIdx < colControl.Columns[col].Count; innerIdx++)
+                                                    {
+                                                        var inner = colControl.Columns[col][innerIdx];
+
+                                                        <!-- Drop ABOVE -->
+                                                        <div class="drop-target"
+                                                             @ondragover:preventDefault="true"
+                                                             @ondrop="(e) => HandleDropOnControl(colControl, col, inner, e)">
+                                                        </div>
+
+                                                        <!-- Inner control -->
+                                                        <div class="mb-2 inner-control-wrapper"
+                                                             draggable="true"
+                                                             @ondragstart="(e) => OnDragStartInner(colControl, col, innerIdx, inner, e)"
+                                                             @ondragend="(e) => ResetDragState()"
+                                                             @onclick="() => SelectControl(inner)">
+
+                                                            @GetControlMarkup(inner)
+                                                        </div>
+
+                                                        <!-- Drop BELOW -->
+                                                        <div class="drop-target"
+                                                             @ondragover:preventDefault="true"
+                                                             @ondrop="(e) => HandleDropOnControl(colControl, col, inner, e)">
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <!-- Non-column control with proper grid layout -->
+                                        <div class="row mb-3 control-row-wrapper"
+                                             draggable="true"
+                                             @ondragstart="(e) => OnDragStart(control, e)"
+                                             @ondragend="(e) => ResetDragState()"
+                                             @onclick="() => SelectControl(control)">
+
+                                            <div class="col-12">
+                                                @GetControlMarkup(control)
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    }
+
+                    <!-- Save Button -->
+                    <div class="save-button-container">
+                        <button class="btn btn-primary" @onclick="SaveToApi">@(_isTemplate ? "Save Template" : "Save Form")</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="drop-zone empty-drop-zone"
+                         @ondragover:preventDefault="true"
+                         @ondragover="HandleCanvasDragOver"
+                         @ondrop="(e) => HandleDrop(0, e)">
+                        Drag and drop controls here to start building your form
+                    </div>
+                }
+            </div>
+        }
+        else if (_currentView == "Entries")
+        {
+            <div class="form-canvas">
+                <h3 class="panel-header">Submitted Entries for "@_formTemplate.Name"</h3>
+                @if (_formEntries.Any())
+                {
+                    <table class="entries-table">
+                        <thead>
+                            <tr>
+                                @foreach (var header in _formEntries.First().Data.Keys)
+                                {
+                                    <th>@header</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in _formEntries)
+                            {
+                                <tr>
+                                    @foreach (var value in entry.Data.Values)
+                                    {
+                                        <td>@value</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <div class="drop-zone">No entries yet.</div>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Right-side Properties Panel -->
+    @if (_currentView == "Designer")
+    {
+        <div class="properties-panel">
+            <div class="properties-panel-content">
+                <h3 class="panel-header">Properties</h3>
+
+                <!-- Form-level -->
+                <div class="property-section">
+                    <h6>Form</h6>
+                    <input class="form-control" type="text" @bind="_formTemplate.Name" />
+                </div>
+                <hr />
+
+                <!-- Control-level -->
+                @if (_selectedControl is not null)
+                {
+                    @RenderProperties(_selectedControl)
+                }
+                else
+                {
+                    <div class="property-placeholder">
+                        <span class="oi oi-info"></span>
+                        <p>Select a control to see its properties</p>
+                    </div>
+                }
+            </div>
+
+            <div class="panel-footer">
+                <button class="btn btn-primary w-100" @onclick="NavigateToDashboard">
+                    <span class="oi oi-list"></span> Back to Dashboard
+                </button>
+            </div>
+        </div>
+    }
+</div>
+<div class="modal fade" id="savealert" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="staticBackdropLabel">Form Creation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" @onclick="CloseAlert"></button>
+            </div>
+            <div class="modal-body">
+                <p id="savealertmsg">@_statusMessage</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger" data-bs-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="Deletealert" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+    <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="staticBackdropLabel">Control Deletion</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" @onclick="CloseAlert"></button>
+            </div>
+            <div class="modal-body">
+                 <p  id="deletealertmsg">@_statusMessage</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger confirm-btn" >Confirm</button>
+                <button type="button" class="btn btn-secondary cancel-btn" data-bs-dismiss="modal">Cancel</button>
+            </div>
+    </div>
+    </div>
+</div>
+    <EditFieldModel @ref="_editFieldsModal" />
+
+}
+
+@code {
+   
+
+    // protected override async Task OnInitializedAsync()
+    // {
+    //     try
+    //     {
+    //         if (Id > 0)
+    //         {
+    //             _isLoading = true;
+    //             _formTemplate = await Helper.GetFormById(Id);
+
+    //             if (_formTemplate != null)
+    //             {
+
+    //                 string jsonString = _formTemplate.FormData;
+    //                 if (string.IsNullOrEmpty(jsonString))
+    //                 {
+    //                     return;
+    //                 }
+    //                 var settings = new JsonSerializerSettings
+    //                 {
+    //                     TypeNameHandling = TypeNameHandling.Auto
+    //                 };
+
+    //                 var deserializedTemplate = JsonConvert.DeserializeObject<List<FormControlBase>>(jsonString, settings);
+    //                 if (deserializedTemplate != null && deserializedTemplate.Any())
+    //                 {
+    //                     var fixedControls = new List<FormControlBase>();
+    //                     foreach (var ctrl in deserializedTemplate)
+    //                     {
+    //                         var recreated = CreateControlInstance(ctrl.Type, ctrl.Label);
+    //                         if (recreated != null)
+    //                         {
+    //                             CopyControlProperties(ctrl, recreated);
+    //                             fixedControls.Add(recreated);
+    //                         }
+    //                         else
+    //                         {
+    //                             Console.WriteLine($"Failed to create control: Type={ctrl.Type}, Label={ctrl.Label}");
+    //                             var fallback = new TextControl { Label = ctrl.Label };
+    //                             CopyControlProperties(ctrl, fallback);
+    //                             fixedControls.Add(fallback);
+    //                         }
+    //                     }
+    //                     _formTemplate.Controls = fixedControls;
+    //                 }
+    //             }
+    //         }
+            
+    //         else
+    //         {
+    //             var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+    //             var queryParams = System.Web.HttpUtility.ParseQueryString(uri.Query);
+    //             var templateData = queryParams["template"];
+    //             if (!string.IsNullOrEmpty(templateData))
+    //             {
+    //                 var decodedTemplateData = Uri.UnescapeDataString(templateData);
+    //                 try
+    //                 {
+    //                     var settings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.Auto };
+    //                     var controls = JsonConvert.DeserializeObject<List<FormControlBase>>(decodedTemplateData, settings);
+    //                     if (controls != null)
+    //                     {
+    //                         _formTemplate.Controls = controls;
+    //                     }
+    //                 }
+    //                 catch (Exception ex)
+    //                 {
+    //                     Console.WriteLine($"Error loading template data: {ex.Message}");
+    //                 }
+    //             }
+    //             var formName = queryParams["name"];
+    //             var formDescription = queryParams["description"];
+    //             var formCategory = queryParams["category"];
+    //             _formTemplate = new FormTemplate
+    //             {
+    //                 Name = !string.IsNullOrEmpty(formName) ? Uri.UnescapeDataString(formName) : "New Form",
+    //                 Description = !string.IsNullOrEmpty(formDescription) ? Uri.UnescapeDataString(formDescription) : "",
+    //                 CreatedDate = DateTime.UtcNow,
+    //                 UpdatedDate = DateTime.UtcNow,
+    //                 Version = 1,
+    //                 Controls = new List<FormControlBase>()
+    //             };
+    //             if(formCategory != null)
+    //             {
+    //                 _Template.Category = formCategory;
+    //             }
+    //         }
+    //     }
+    //     catch (JsonException ex)
+    //     {
+    //         Console.WriteLine($"JSON Deserialization Error: {ex.Message}");
+    //     }
+    //     finally
+    //     {
+    //         _isLoading = false;
+    //     }
+    // }
+
+    public void SavedForm()
+    {
+        Navigation.NavigateTo("allforms");
+    }
+    public async void CloseAlert()
+    {
+        await JSRuntime.InvokeAsync<object>("CloseAlert", "savealert");
+        this.Navigation.NavigateTo("Dashboard");
+        _formTemplate = new FormTemplate
+        {
+            Name = "New Form",
+            Controls = new List<FormControlBase>()
+        };
+        this.StateHasChanged();
+    }
+    private void NavigateToDashboard()
+    {
+        Navigation.NavigateTo("Dasboard");
+    }
+}

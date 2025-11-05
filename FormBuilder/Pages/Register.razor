@@ -1,0 +1,99 @@
+﻿@page "/register"
+@inherits RegisterBase
+
+<PageTitle>Register - FormBuilder</PageTitle>
+
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-header">
+            <i class="fas fa-window-restore brand-icon"></i>
+            <h1>FormBuilder</h1>
+            <p class="auth-subtitle">Create your account</p>
+        </div>
+
+        <EditForm Model="registerModel" OnValidSubmit="HandleRegister">
+            @* <DataAnnotationsValidator /> *@
+            <ValidationSummary />
+
+            <div class="form-group">
+                <label for="fullName">Full Name</label>
+                <InputText @bind-Value="registerModel.FullName" class="form-control" placeholder="Enter your full name" />
+                <ValidationMessage For="@(() => registerModel.FullName)" />
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email Address</label>
+                <InputText @bind-Value="registerModel.Email" class="form-control" placeholder="Enter your email" />
+                <ValidationMessage For="@(() => registerModel.Email)" />
+            </div>
+
+            <div class="form-group password-group">
+                <label for="password">Password</label>
+                <div class="password-wrapper">
+                    <InputText @bind-Value="registerModel.Password"
+                               type="@passwordInputType"
+                               class="form-control"
+                               placeholder="Enter your password" />
+
+                    <button type="button" class="toggle-password" @onclick="TogglePasswordVisibility">
+                        <i class="fas @(isPasswordVisible ? "fa-eye-slash" : "fa-eye")"></i>
+                    </button>
+                </div>
+                <ValidationMessage For="@(() => registerModel.Password)" />
+            </div>
+
+            <div class="form-group password-group">
+                <label for="confirmPassword">Confirm Password</label>
+                <div class="password-wrapper">
+                    <InputText @bind-Value="registerModel.ConfirmPassword" type="@confirmpasswordInputType" class="form-control"
+                               placeholder="Confirm your password" />
+                    <button type="button" class="toggle-password" @onclick="ToggleConfirmPasswordVisibility">
+                        <i class="fas @(isConfirmpasswordVisible ? "fa-eye-slash" : "fa-eye")"></i>
+                    </button>
+                </div>
+                <ValidationMessage For="@(() => registerModel.ConfirmPassword)" />
+            </div>
+
+            <div class="form-options">
+                <label class="checkbox-label">
+                    <InputCheckbox @bind-Value="registerModel.AcceptTerms" />
+                    I accept the <a href="#" class="auth-link">Terms and Conditions</a>
+                </label>
+                <ValidationMessage For="@(() => registerModel.AcceptTerms)" />
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <span>Creating account...</span>
+                }
+                else
+                {
+                    <span>Create account</span>
+                }
+            </button>
+        </EditForm>
+
+        <div class="auth-footer">
+            <p>Already have an account? <a href="/login" class="auth-link">Sign in</a></p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="alert alert-success">
+                @successMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-error">
+                @errorMessage
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    
+}

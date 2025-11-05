@@ -1,0 +1,187 @@
+﻿@page "/"
+@using Microsoft.AspNetCore.Components.Web
+@namespace FormBuilder.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="~/" />
+    <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css" />
+    <link href="css/site.css" rel="stylesheet" />
+    <link href="FormBuilder.styles.css" rel="stylesheet" />
+    <link rel="icon" type="image/png" href="favicon.png"/>
+    <component type="typeof(HeadOutlet)" render-mode="ServerPrerendered" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/open-iconic/1.1.1/font/css/open-iconic-bootstrap.min.css" rel="stylesheet" />
+    <link href="css/FormDesigner.css" rel="stylesheet" />
+    <link href="css/Dashboard.css" rel="stylesheet" />
+    <link href="css/template.css" rel="stylesheet" />
+    <link href="css/login.css" rel="stylesheet" />
+</head>
+<body>
+    <component type="typeof(App)" render-mode="ServerPrerendered" />
+
+    <div id="blazor-error-ui">
+        <environment include="Staging,Production">
+            An error has occurred. This application may no longer respond until reloaded.
+        </environment>
+        <environment include="Development">
+            An unhandled exception has occurred. See browser dev tools for details.
+        </environment>
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">🗙</a>
+    </div>
+
+    <script src="_framework/blazor.server.js"></script>
+    <script>
+                function downloadFile(base64Data, fileName, contentType) {
+                    debugger;
+            const link = document.createElement('a');
+            link.download = fileName;
+            link.href = `data:${contentType};base64,${base64Data}`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+              function handleColumnDrop(event) {
+            event.preventDefault();
+
+            const controlId = event.target.closest('.drop-target').dataset.controlId;
+            const columnIndex = event.target.closest('.drop-target').dataset.columnIndex;
+            const droppedType = event.dataTransfer.getData("controlType");
+
+            if (!droppedType) return;
+
+            DotNet.invokeMethodAsync("FormBuilder", "OnColumnDrop", controlId, parseInt(columnIndex), droppedType);
+        }
+        function CloseAlert(id)
+        {
+            debugger;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById(id)).hide(); 
+        }
+        window.OpenAlertModal = function (modalId, messageId, message) {
+            return new Promise((resolve) => {
+                const modalEl = document.getElementById(modalId);
+                const msgEl = document.getElementById(messageId);
+
+                if (!modalEl || !msgEl) {
+                    console.error("Modal or message element not found:", modalId, messageId);
+                    resolve(false);
+                    return;
+                }
+
+                // Set message
+                msgEl.innerText = message;
+
+                // Get or create Bootstrap modal
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+                // Find buttons
+                const confirmBtn = modalEl.querySelector(".confirm-btn");
+                const cancelBtn = modalEl.querySelector(".cancel-btn");
+
+                // Clean up listeners
+                const cleanup = () => {
+                    confirmBtn?.removeEventListener("click", onConfirm);
+                    cancelBtn?.removeEventListener("click", onCancel);
+                    modalEl.removeEventListener("hidden.bs.modal", onCancel);
+                };
+
+                // Confirm handler
+                const onConfirm = () => {
+                    cleanup();
+                    modal.hide();
+                    resolve(true);
+                };
+
+                // Cancel/close handler
+                const onCancel = () => {
+                    cleanup();
+                    modal.hide();
+                    resolve(false);
+                };
+                if (!confirmBtn && !cancelBtn) {
+                    modalEl.addEventListener("hidden.bs.modal", () => resolve(false), { once: true });
+                }
+                // Attach event listeners if buttons exist
+                confirmBtn?.addEventListener("click", onConfirm);
+                cancelBtn?.addEventListener("click", onCancel);
+
+                // Handle modal hidden (ESC or backdrop click)
+                modalEl.addEventListener("hidden.bs.modal", onCancel, { once: true });
+
+                // Show modal
+                modal.show();
+
+              
+            });
+        };
+                function downloadFile(content, fileName, contentType) {
+            const blob = new Blob([content], { type: contentType });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }
+
+                 function initializeDropdowns() {
+            // Close dropdowns when clicking outside
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('.dropdown')) {
+                    const openDropdowns = document.querySelectorAll('.dropdown-menu.show');
+                    openDropdowns.forEach(dropdown => {
+                        dropdown.classList.remove('show');
+                    });
+                }
+            });
+
+            // // Close dropdowns when scrolling (optional - uncomment if needed)
+            // document.addEventListener('scroll', function(e) {
+            //     const openDropdowns = document.querySelectorAll('.dropdown-menu.show');
+            //     openDropdowns.forEach(dropdown => {
+            //         dropdown.classList.remove('show');
+            //     });
+            // }, true);
+        }
+
+        // Make function available globally
+        window.initializeDropdowns = initializeDropdowns;
+
+
+            function copyToClipboard(text) {
+            // Modern approach
+            if (navigator.clipboard && window.isSecureContext) {
+                return navigator.clipboard.writeText(text).then(() => true);
+            } else {
+                // Fallback for older browsers
+                var textArea = document.createElement('textarea');
+                textArea.value = text;
+                textArea.style.position = 'fixed';
+                textArea.style.left = '-999999px';
+                textArea.style.top = '-999999px';
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    return Promise.resolve(true);
+                } catch (err) {
+                    console.error('Fallback: Oops, unable to copy', err);
+                    return Promise.resolve(false);
+                } finally {
+                    document.body.removeChild(textArea);
+                }
+            }
+        }
+    </script>
+</body>
+</html>

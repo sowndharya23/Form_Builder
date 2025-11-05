@@ -1,0 +1,106 @@
+﻿@* EditFieldsModal.razor *@
+
+<div class="modal @(Show ? "show d-block" : "d-none")" style="background-color: rgba(0,0,0,.5);" @onclick="Cancel">
+    <div class="modal-dialog modal-xl" @onclick:stopPropagation="true">
+        <div class="modal-content" style="max-width: 800px;">
+            <div class="modal-header">
+                <h5 class="modal-title">@Title</h5>
+                <button type="button" class="btn-close" @onclick="Cancel"></button>
+            </div>
+            <div class="modal-body">
+                <table class="table table-borderless">
+                    <thead>
+                        <tr>
+                            <th>Field</th>
+                            <th>Show/Hide</th>
+                            <th>Label</th>
+                            <th>Placeholder</th>
+                            <th>Width (px)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var field in Fields)
+                        {
+                            <tr>
+                                <td>@field.FieldName</td>
+                                <td>
+                                    <input type="checkbox" @bind="field.IsVisible" />
+                                </td>
+                                <td>
+                                    <input class="form-control" @bind="field.Label" />
+                                </td>
+                                <td>
+                                    <input class="form-control" @bind="field.Placeholder" />
+                                </td>
+                                <td>
+                                    <input type="number" class="form-control" @bind="field.WidthPx" min="50" max="1000" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" @onclick="Confirm">Save</button>
+                <button class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    public class FieldInfo
+    {
+        public string FieldName { get; set; } = "";
+        public bool IsVisible { get; set; } = true;
+        public string Label { get; set; } = "";
+        public string Placeholder { get; set; } = "";
+        public int WidthPx { get; set; } = 200;
+    }
+
+    [Parameter] public string Title { get; set; } = "Edit Control Fields";
+
+    public bool Show { get; set; }
+    public List<FieldInfo> Fields { get; set; } = new List<FieldInfo>();
+
+    private TaskCompletionSource<List<FieldInfo>>? _tcs;
+
+    public Task<List<FieldInfo>> ShowModalAsync(List<FieldInfo> fields)
+    {
+        // Create a copy of the fields to avoid modifying the original
+        Fields = fields.Select(f => new FieldInfo
+        {
+            FieldName = f.FieldName,
+            Label = f.Label,
+            Placeholder = f.Placeholder,
+            IsVisible = f.IsVisible,
+            WidthPx = f.WidthPx
+        }).ToList();
+
+        Show = true;
+        StateHasChanged();
+
+        _tcs = new TaskCompletionSource<List<FieldInfo>>();
+        return _tcs.Task;
+    }
+
+    private void Confirm()
+    {
+        Show = false;
+        _tcs?.SetResult(Fields);
+        StateHasChanged();
+    }
+
+    private void Cancel()
+    {
+        Show = false;
+        _tcs?.SetResult(new List<FieldInfo>()); // Return empty list on cancel
+        StateHasChanged();
+    }
+
+    protected override void OnInitialized()
+    {
+        // Ensure modal is hidden on initialization
+        Show = false;
+    }
+}

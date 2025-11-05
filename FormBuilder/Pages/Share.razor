@@ -1,0 +1,106 @@
+﻿@page "/share/{formId}"
+@inherits ShareBase
+@inject HttpClient Http
+
+<style>
+    .form-scroll-container {
+        max-height: 70vh;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding-right: 10px;
+        margin-bottom: 20px;
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+        /* Force all child elements to stay within container */
+        .form-scroll-container * {
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+
+    .card-body {
+        padding: 20px;
+    }
+
+    .form-controls {
+        margin-bottom: 0;
+    }
+</style>
+
+<div class="container mt-4 mr-3" style="width:900px">
+    @if (form != null && formControls.Any())
+    {
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h3>@form.Name</h3>
+                @if (!string.IsNullOrEmpty(form.Description))
+                {
+                    <p class="text-muted mb-0">@form.Description</p>
+                }
+            </div>
+            <div class="card-body">
+                <!-- Success Message -->
+                @if (!string.IsNullOrEmpty(successMessage))
+                {
+                    <div class="alert alert-success">@successMessage</div>
+                }
+
+                <!-- Error Message -->
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+
+                <!-- Scrollable form container -->
+                <div class="form-scroll-container">
+                    <!-- Render form controls using your existing method -->
+                    <div class="form-controls">
+                        @foreach (var control in formControls)
+                        {
+                            <div class="mb-3">
+                                @GetShareControlMarkup(control)
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Submit button outside the scrollable area -->
+                <div class="text-center mt-3 pt-3 border-top">
+                    <button type="button" class="btn btn-success btn-lg" @onclick="HandleSubmit" disabled="@isSubmitting">
+                        @if (isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm" role="status"></span>
+                            <span>Submitting...</span>
+                        }
+                        else
+                        {
+                            <span>Submit Form</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+    else if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2">Loading form...</p>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-danger text-center">
+            <h4>Form Not Available</h4>
+            <p>@errorMessage</p>
+            <a href="/" class="btn btn-primary">Go Home</a>
+        </div>
+    }
+</div>
+
+@code {
+
+}

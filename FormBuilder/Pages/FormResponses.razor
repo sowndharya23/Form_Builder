@@ -1,0 +1,243 @@
+﻿@page "/form/{FormId}/responses"
+@inherits FormResponseBase
+
+<style>
+    .responses-container {
+        margin: 20px 0;
+    }
+
+    .response-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 15px;
+    }
+
+        .response-table th,
+        .response-table td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+
+        .response-table th {
+            background-color: #f8f9fa;
+            font-weight: 600;
+        }
+
+        .response-table tr:nth-child(even) {
+            background-color: #f8f9fa;
+        }
+
+        .response-table tr:hover {
+            background-color: #e9ecef;
+        }
+
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: #777;
+    }
+
+    .export-buttons {
+        margin-bottom: 20px;
+    }
+
+    .response-count {
+        color: #6c757d;
+        margin-bottom: 15px;
+    }
+
+    .checkbox-response {
+        font-size: 0.9em;
+        line-height: 1.4;
+    }
+
+        .checkbox-response .checked {
+            color: #28a745;
+            font-weight: 500;
+        }
+
+        .checkbox-response .unchecked {
+            color: #6c757d;
+        }
+</style>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Form Responses</h2>
+            <p class="text-muted">Viewing responses for: <strong>@form?.Name</strong></p>
+        </div>
+        <div>
+            <button class="btn btn-secondary" @onclick="GoBack">
+                <i class="fas fa-arrow-left"></i> Back to Forms
+            </button>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p>Loading responses...</p>
+        </div>
+    }
+    else if (form == null)
+    {
+        <div class="alert alert-danger">
+            Form not found.
+        </div>
+    }
+    else
+    {
+        <div class="responses-container">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="response-count">
+                    <strong>@responses.Count</strong> response(s) collected
+                </div>
+                <div class="export-buttons">
+                    <button class="btn btn-success" @onclick="ExportToCsv">
+                        <i class="fas fa-download"></i> Export to CSV
+                    </button>
+                    <button class="btn btn-primary" @onclick="ExportToExcel">
+                        <i class="fas fa-file-excel"></i> Export to Excel
+                    </button>
+                </div>
+            </div>
+
+            @if (responses.Any())
+            {
+                <div class="table-responsive">
+                    <table class="response-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                @{
+                                    bool hasFirstName = formFields.Any(f => f.Key == "FirstName");
+                                    bool hasLastName = formFields.Any(f => f.Key == "LastName");
+                                    bool hasMiddleName = formFields.Any(f => f.Key == "MiddleName");
+
+                                    if (hasFirstName || hasMiddleName || hasLastName)
+                                    {
+                                        <th>Name</th>
+                                        foreach (var field in formFields.Where(f => f.Key != "FirstName" && f.Key != "LastName"))
+                                        {
+                                            <th>@field.Label</th>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        foreach (var field in formFields)
+                                        {
+                                            <th>@field.Label</th>
+                                        }
+                                    }
+                                }
+                                <th>Submission Date</th>
+                                <th>Submitted By</th>
+                                <th>IP Address</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{
+                                var count = 1;
+                            }
+                            @foreach (var response in responses.OrderByDescending(r => r.SubmittedAt))
+                            {
+                                var responseData = GetResponseData(response);
+                                <tr>
+                                    <td>@count</td>
+                                    @if (hasFirstName || hasMiddleName || hasLastName)
+                                    {
+                                        var firstName = responseData.ContainsKey("FirstName") ? responseData["FirstName"] : "";
+                                        var middleName = responseData.ContainsKey("MiddleName") ? responseData["MiddleName"] : "";
+                                        var lastName = responseData.ContainsKey("LastName") ? responseData["LastName"] : "";
+                                        var fullName = $"{firstName} {middleName} {lastName}".Trim();
+
+                                        <td>@(string.IsNullOrWhiteSpace(fullName) ? "-" : fullName)</td>
+
+                                        @foreach (var field in GetFormFields().Where(f => f.Key != "FirstName" && f.Key != "LastName" && f.Key != "MiddleName"))
+                                        {
+                                            <td>
+                                                @if (responseData.ContainsKey(field.Key))
+                                                {
+                                                    @if (field.FieldType == "checkbox")
+                                                    {
+                                                        <div class="checkbox-response">
+                                                            @((MarkupString)FormatCheckboxResponse(responseData[field.Key], field.Options))
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        @responseData[field.Key]
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">-</span>
+                                                }
+                                            </td>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @foreach (var field in GetFormFields())
+                                        {
+                                            <td>
+                                                @if (responseData.ContainsKey(field.Key))
+                                                {
+                                                    @if (field.FieldType == "checkbox")
+                                                    {
+                                                        <div class="checkbox-response">
+                                                            @((MarkupString)FormatCheckboxResponse(responseData[field.Key], field.Options))
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        @responseData[field.Key]
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">-</span>
+                                                }
+                                            </td>
+                                        }
+                                    }
+                                    <td>@response.SubmittedAt.ToString("MMM dd, yyyy HH:mm")</td>
+                                    <td>@(string.IsNullOrEmpty(response.SubmittedBy) ? "Anonymous" : response.SubmittedBy)</td>
+                                    <td>@response.IPAddress</td>
+                                </tr>
+                                count++;
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <i class="fas fa-inbox fa-3x mb-3"></i>
+                    <h4>No responses yet</h4>
+                    <p>This form hasn't received any responses yet.</p>
+                    <button class="btn btn-primary" @onclick="ShareForm">
+                        <i class="fas fa-share"></i> Share Form to Collect Responses
+                    </button>
+                </div>
+            }
+        </div>
+    }
+</div>
+    <ShareModel CurrentForm="@form"
+                ShareUrl="@shareUrl"
+                AllowMultipleResponses="@allowMultipleResponses"
+                ShareExpiry="@shareExpiry"
+                OnGenerateShareLink="@GenerateShareLink"
+                OnRevokeShareLink="@RevokeShareLink"
+                OnCloseModal="@CloseShareModal" />
+@code {
+  
+  
+}
